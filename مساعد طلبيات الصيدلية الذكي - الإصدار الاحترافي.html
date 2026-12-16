@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <!-- Mobile Web App & Fullscreen Meta Tags -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#059669" />
+
+  <title>مساعد طلبيات الصيدلية الذكي | النسخ السريع وتأكيد الكميات</title>
+
+  <!-- Google Font: Cairo -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- SheetJS (xlsx) for reading & exporting Excel/CSV files -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+
+    @keyframes stageTransition {
+      0% { opacity: 0; transform: translateY(6px) scale(0.985); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-stage {
+      animation: stageTransition 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes pulseHighlight {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.25); }
+      50% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); }
+    }
+    .qty-pulse {
+      animation: pulseHighlight 1.8s infinite;
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 flex flex-col selection:bg-emerald-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-2 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-1.5 w-11/12 max-w-md"></div>
+
+  <!-- ========================================================= -->
+  <!-- TOP NAVIGATION HEADER                                     -->
+  <!-- ========================================================= -->
+  <header id="main-header" class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-3xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-lg font-black text-slate-900 leading-tight truncate">مساعد طلبيات الصيدلية</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">نسخ الاسم والتركيز معاً ← تأكيد الكمية وحالة التوافر</p>
+        </div>
+      </div>
+
+      <!-- Global Header Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Sound Feedback Toggle -->
+        <button id="btn-sound-toggle" onclick="toggleSoundFeedback()" title="تفعيل/إيقاف صوت التنبيه عند النسخ" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+        </button>
+
+        <!-- Fullscreen Toggle Button -->
+        <button id="btn-fullscreen" onclick="toggleFullScreen()" title="ملء الشاشة لإخفاء شريط المتصفح" class="px-2.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold flex items-center gap-1 transition">
+          <svg id="icon-fs-enter" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+          <svg id="icon-fs-exit" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
+          </svg>
+          <span id="fs-label" class="hidden sm:inline">ملء الشاشة</span>
+        </button>
+
+        <!-- Workspace-specific actions -->
+        <div id="header-actions" class="hidden items-center gap-1.5">
+          <button onclick="toggleCompactMode()" title="وضع الشريط المصغر لتقسيم الشاشة" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+            </svg>
+            <span>مصغّر</span>
+          </button>
+
+          <button onclick="openUploadScreen()" title="رفع ملف جديد" class="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span class="hidden sm:inline">ملف جديد</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================= -->
+  <!-- MAIN CONTENT CONTAINER                                    -->
+  <!-- ========================================================= -->
+  <main id="main-container" class="flex-1 w-full max-w-3xl mx-auto px-2.5 sm:px-4 py-3 sm:py-5 flex flex-col gap-4">
+
+    <!-- ========================================================= -->
+    <!-- SECTION 1: UPLOAD & IMPORT SCREEN                         -->
+    <!-- ========================================================= -->
+    <section id="upload-section" class="flex flex-col gap-4">
+      <!-- Return to active session banner -->
+      <div id="resume-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-extrabold text-emerald-900">لديك طلبية محفوظة حالياً (<span id="resume-count">0</span> صنف)</p>
+          <p class="text-xs text-emerald-700">يمكنك العودة لاستكمال الطلبية أو رفع ملف إكسل جديد ليحل محلها.</p>
+        </div>
+        <button onclick="showWorkspace()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition">
+          العودة للطلبية الحالية ←
+        </button>
+      </div>
+
+      <!-- Dropzone Card -->
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-8 text-center">
+        <div id="drop-zone" class="border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/40 rounded-2xl p-6 sm:p-10 transition cursor-pointer flex flex-col items-center justify-center gap-3">
+          <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-800">ارفع شيت الإكسل أو ملف CSV</h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">يدعم صيغ <span class="font-bold text-slate-700">.xlsx, .xls, .csv</span> — اسحب الملف هنا أو اضغط للاختيار</p>
+          </div>
+          <input type="file" id="file-input" accept=".xlsx,.xls,.csv" class="hidden" />
+          <button type="button" onclick="document.getElementById('file-input').click()" class="mt-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-md shadow-emerald-600/20 transition">
+            اختر ملف من الجهاز
+          </button>
+        </div>
+
+        <!-- Quick Helper Options -->
+        <div class="mt-6 pt-5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button type="button" onclick="openPasteModal()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            لصق قائمة نصية مباشرة
+          </button>
+
+          <button type="button" onclick="loadSampleData()" class="py-2.5 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-teal-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            تجربة بيانات أدوية جاهزة
+          </button>
+
+          <button type="button" onclick="downloadTemplateExcel()" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            تحميل نموذج شيت إكسل
+          </button>
+        </div>
+      </div>
+
+      <!-- Column Mapping Box -->
+      <div id="column-mapper-card" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 animate-stage">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-black text-slate-900">تأكيد أعمدة الشيت</h3>
+            <p class="text-xs text-slate-500">تم التعرف على الأعمدة تلقائياً (<span id="detected-rows-count" class="font-bold text-emerald-600">0</span> صف)</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-extrabold" id="uploaded-filename">file.xlsx</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <div>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1">عمود اسم الصنف *</label>
+            <select id="map-name" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-emerald-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1">عمود التركيز / الشكل (يُنسخ مع الاسم)</label>
+            <select id="map-dosage" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-emerald-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1">عمود الكمية المطلوبة</label>
+            <select id="map-qty" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-emerald-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-extrabold text-slate-700 mb-1">عمود ملاحظات الشركة / المخزن</label>
+            <select id="map-notes" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-emerald-500"></select>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 justify-end">
+          <button type="button" onclick="cancelMapping()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-extrabold transition">إلغاء</button>
+          <button type="button" onclick="confirmMappingAndStart()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-sm transition">
+            بدء استعراض الأصناف ←
+          </button>
+        </div>
+      </div>
+
+      <!-- Workflow Explanation Card -->
+      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h4 class="text-sm font-black text-emerald-300">نظام الخطوتين السريع لمنع نسيان الكميات:</h4>
+          <p class="text-xs text-slate-300 leading-relaxed mt-1">
+            <strong>1)</strong> اضغط <strong>"نسخ الاسم والتركيز"</strong> لنسخهما معاً ولصقهما في تطبيق الشركة.<br/>
+            <strong>2)</strong> ستظهر لك <strong>الكمية المطلوبة بحجم ضخم</strong> وأمامك خياران: <strong>"تم الطلب"</strong> أو <strong>"غير متوفر"</strong> للانتقال للصنف التالي.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SECTION 2: ACTIVE WORKSPACE (TWO-STAGE CARD + COMPACT)    -->
+    <!-- ========================================================= -->
+    <section id="workspace-section" class="hidden flex-col gap-3.5">
+
+      <!-- ======================================================= -->
+      <!-- COMPACT SPLIT-SCREEN FLOATING BAR (ULTRA-OPTIMIZED)     -->
+      <!-- ======================================================= -->
+      <div id="compact-bar" class="hidden bg-white border-2 border-emerald-600 rounded-2xl p-2.5 shadow-xl sticky top-1 z-40">
+        <!-- Top Row: Counter + Stage Indicator + Fullscreen & Expand -->
+        <div class="flex items-center justify-between gap-1.5 mb-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="compact-counter" class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-black shrink-0">1 / 10</span>
+            <span id="compact-stage-badge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 truncate">خطوة 1: انسخ للبحث</span>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <!-- Quick Fullscreen Button inside Compact Bar -->
+            <button onclick="toggleFullScreen()" title="ملء الشاشة لإخفاء شريط المتصفح" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-extrabold flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+              </svg>
+              <span>ملء الشاشة</span>
+            </button>
+
+            <!-- Expand back to full view -->
+            <button onclick="toggleCompactMode()" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold">
+              تكبير ⤢
+            </button>
+          </div>
+        </div>
+
+        <!-- Always-Visible Supplier Notes Banner in Compact Mode (if notes exist) -->
+        <div id="compact-notes-box" class="hidden mb-2 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-extrabold flex items-center gap-1.5">
+          <span class="shrink-0 text-amber-600">📌 الشركة/ملاحظة:</span>
+          <span id="compact-notes-text" dir="auto" class="truncate"></span>
+        </div>
+
+        <!-- COMPACT STAGE 1: COPY NAME + DOSAGE -->
+        <div id="compact-stage-1" class="flex items-center justify-between gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
+          <div onclick="handleCopyNameAndDosage()" class="min-w-0 flex-1 cursor-pointer">
+            <div id="compact-full-search-text" dir="auto" class="text-base sm:text-lg font-black text-slate-900 leading-snug break-words">
+              Augmentin 1gm Tab
+            </div>
+            <div class="text-[11px] text-slate-500 font-bold mt-0.5">
+              الكمية المطلوبة ستظهر بعد النسخ
+            </div>
+          </div>
+
+          <button type="button" onclick="handleCopyNameAndDosage()" class="shrink-0 px-3.5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black shadow-sm flex flex-col items-center justify-center gap-0.5">
+            <span>نسخ الاسم</span>
+            <span class="text-[10px] font-bold opacity-90">+ التركيز</span>
+          </button>
+        </div>
+
+        <!-- COMPACT STAGE 2: REVEAL QUANTITY + ORDERED / UNAVAILABLE -->
+        <div id="compact-stage-2" class="hidden animate-stage flex flex-col gap-2 bg-rose-50/60 p-2 rounded-xl border-2 border-rose-300">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div id="compact-s2-name" dir="auto" class="text-xs font-extrabold text-slate-600 truncate">Augmentin 1gm Tab</div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-xs font-black text-rose-800">الكمية المطلوبة:</span>
+                <span id="compact-s2-qty" class="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-xl font-black leading-none">5</span>
+              </div>
+            </div>
+
+            <!-- Re-copy button in case clipboard was overwritten -->
+            <button type="button" onclick="reCopyOnly()" title="إعادة نسخ الاسم والتركيز" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-extrabold hover:bg-slate-100 shrink-0">
+              إعادة نسخ ❐
+            </button>
+          </div>
+
+          <!-- Big Confirmation Buttons -->
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="confirmItemStatus('ordered')" class="py-2.5 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1">
+              <span>✓ تم الطلب</span>
+            </button>
+            <button type="button" onclick="confirmItemStatus('unavailable')" class="py-2.5 px-2 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1">
+              <span>✕ غير متوفر</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact Footer Navigation -->
+        <div class="grid grid-cols-2 gap-1.5 mt-2 pt-1.5 border-t border-slate-100">
+          <button onclick="prevItem()" class="py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold">→ الصنف السابق</button>
+          <button onclick="nextItem()" class="py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold">تخطي للتالي ←</button>
+        </div>
+      </div>
+
+      <!-- ======================================================= -->
+      <!-- STANDARD FULL VIEW WORKSPACE                            -->
+      <!-- ======================================================= -->
+      <div id="standard-workspace" class="flex flex-col gap-4">
+
+        <!-- Progress & Quick Stats Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-black">
+              <span class="text-slate-700">الإنجاز:</span>
+              <span id="progress-text" class="text-emerald-600">0 / 0</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] sm:text-xs font-extrabold">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">تم الطلب: <span id="stat-ordered">0</span></span>
+              <span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700">غير متوفر: <span id="stat-unavailable">0</span></span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">متبقي: <span id="stat-pending">0</span></span>
+            </div>
+          </div>
+
+          <!-- Dual-color Progress Bar (Green = Ordered, Rose = Unavailable) -->
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+            <div id="progress-bar-ordered" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            <div id="progress-bar-unavailable" class="h-full bg-rose-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- ===================================================== -->
+        <!-- MAIN TWO-STAGE QUEUE CARD                             -->
+        <!-- ===================================================== -->
+        <div id="active-card" class="bg-white rounded-3xl border-2 border-emerald-500/30 shadow-md p-4 sm:p-6 relative overflow-hidden">
+
+          <!-- Top Card Meta Row -->
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="card-counter" class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs sm:text-sm font-black">
+                الصنف 1 من 1
+              </span>
+              <span id="card-status-pill" class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-700">
+                قيد الانتظار
+              </span>
+            </div>
+
+            <!-- Prev / Next Navigation Arrows -->
+            <div class="flex items-center gap-1.5">
+              <button onclick="prevItem()" title="الصنف السابق" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+              <button onclick="nextItem()" title="الصنف التالي" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Supplier Notes Banner (Always Prominent When Available) -->
+          <div id="card-notes-banner" class="hidden mb-3.5 px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex items-center gap-2">
+            <span class="w-7 h-7 rounded-xl bg-amber-200/80 text-amber-800 flex items-center justify-center shrink-0 font-black text-sm">📌</span>
+            <div class="min-w-0 flex-1">
+              <span class="text-[11px] font-extrabold text-amber-700 block">ملاحظات الشركة / المخزن:</span>
+              <span id="card-notes-text" dir="auto" class="text-xs sm:text-sm font-black break-words"></span>
+            </div>
+          </div>
+
+          <!-- =================================================== -->
+          <!-- STAGE 1 VIEW: COPY NAME + DOSAGE                    -->
+          <!-- =================================================== -->
+          <div id="card-stage-1" class="animate-stage">
+            <div onclick="handleCopyNameAndDosage()" class="group cursor-pointer rounded-2xl bg-gradient-to-br from-slate-50 to-emerald-50/60 hover:from-emerald-50 hover:to-emerald-100/70 border-2 border-slate-200 hover:border-emerald-500 p-5 sm:p-7 transition text-center select-none">
+              <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 bg-emerald-100 px-3 py-1 rounded-full mb-3">
+                <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                الخطوة 1: اضغط لنسخ الاسم والتركيز معاً
+              </span>
+
+              <!-- Combined Name & Dosage Preview -->
+              <h2 id="card-item-name" dir="auto" class="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight break-words">
+                Augmentin
+              </h2>
+
+              <div id="card-dosage-badge-wrap" class="mt-2.5 flex justify-center">
+                <span id="card-dosage-badge" dir="auto" class="px-4 py-1 rounded-xl bg-teal-600 text-white text-base sm:text-xl font-black shadow-xs">
+                  1gm Tab
+                </span>
+              </div>
+
+              <!-- Preview of exact string that will be copied -->
+              <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-center gap-1.5 text-xs text-slate-500">
+                <span>النص الذي سيتم نسخه للحافظة:</span>
+                <code id="copy-preview-string" dir="auto" class="font-mono font-extrabold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">Augmentin 1gm Tab</code>
+              </div>
+            </div>
+
+            <!-- Primary CTA Button for Stage 1 -->
+            <button type="button" onclick="handleCopyNameAndDosage()" class="mt-4 w-full py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2.5 transition">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+              </svg>
+              <span>نسخ الاسم والتركيز وإظهار الكمية</span>
+            </button>
+          </div>
+
+          <!-- =================================================== -->
+          <!-- STAGE 2 VIEW: REVEAL QUANTITY + CONFIRM STATUS      -->
+          <!-- =================================================== -->
+          <div id="card-stage-2" class="hidden animate-stage">
+            <!-- Copied Confirmation Header -->
+            <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 sm:p-4 flex items-center justify-between gap-2 mb-4">
+              <div class="min-w-0 flex-1">
+                <span class="text-[11px] font-extrabold text-emerald-700 block">✓ تم النسخ للحافظة (جاهز للصق في تطبيق الشركة):</span>
+                <div id="stage2-copied-title" dir="auto" class="text-base sm:text-xl font-black text-slate-900 truncate mt-0.5">
+                  Augmentin 1gm Tab
+                </div>
+              </div>
+              <button type="button" onclick="reCopyOnly()" class="shrink-0 px-3 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold shadow-2xs transition">
+                نسخ مرة أخرى ❐
+              </button>
+            </div>
+
+            <!-- HUGE QUANTITY REVEAL BOX -->
+            <div class="rounded-3xl bg-gradient-to-b from-rose-50 to-white border-2 border-rose-400 p-5 sm:p-6 text-center mb-4 qty-pulse">
+              <span class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-black mb-2">
+                الخطوة 2: أدخل هذه الكمية في تطبيق الشركة
+              </span>
+
+              <div class="flex items-center justify-center gap-4 my-1">
+                <!-- Decrease Qty Quick Button -->
+                <button type="button" onclick="adjustCurrentQty(-1)" title="تقليل الكمية" class="w-11 h-11 rounded-2xl bg-white hover:bg-rose-100 border border-rose-200 text-rose-700 text-2xl font-black flex items-center justify-center shadow-xs active:scale-90 transition">
+                  -
+                </button>
+
+                <!-- Massive Quantity Number -->
+                <div class="min-w-[90px]">
+                  <div id="stage2-qty-display" class="text-5xl sm:text-6xl font-black text-rose-600 leading-none tracking-tight">
+                    5
+                  </div>
+                  <span class="text-xs font-extrabold text-slate-500 mt-1 block">عبوة / علبة</span>
+                </div>
+
+                <!-- Increase Qty Quick Button -->
+                <button type="button" onclick="adjustCurrentQty(1)" title="زيادة الكمية" class="w-11 h-11 rounded-2xl bg-white hover:bg-rose-100 border border-rose-200 text-rose-700 text-2xl font-black flex items-center justify-center shadow-xs active:scale-90 transition">
+                  +
+                </button>
+              </div>
+            </div>
+
+            <!-- TWO BIG CONFIRMATION BUTTONS: ORDERED vs UNAVAILABLE -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button type="button" onclick="confirmItemStatus('ordered')" class="py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>تم الطلب (التالي)</span>
+              </button>
+
+              <button type="button" onclick="confirmItemStatus('unavailable')" class="py-4 px-5 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-black text-base sm:text-lg shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+                <span>غير متوفر / ناقص</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================================================== -->
+        <!-- FULL LIST & FILTERING SECTION                         -->
+        <!-- ===================================================== -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-xs p-4 sm:p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="text-base font-black text-slate-900">قائمة أصناف الطلبية</h3>
+              <p class="text-xs text-slate-500">اضغط على أي صنف للانتقال إليه مباشرة</p>
+            </div>
+
+            <!-- Export & Reset Actions -->
+            <div class="flex items-center gap-2">
+              <button onclick="exportReportExcel()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-extrabold flex items-center gap-1.5 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>تصدير تقرير إكسل</span>
+              </button>
+
+              <button onclick="openResetConfirm()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-xs font-extrabold transition">
+                إعادة ضبط
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Tabs & Search -->
+          <div class="flex flex-col sm:flex-row gap-2.5 mb-3">
+            <div class="flex bg-slate-100 p-1 rounded-xl text-xs font-extrabold overflow-x-auto shrink-0">
+              <button onclick="setFilter('all')" id="tab-all" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition">الكل (<span id="count-all">0</span>)</button>
+              <button onclick="setFilter('pending')" id="tab-pending" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">المتبقي (<span id="count-pending">0</span>)</button>
+              <button onclick="setFilter('ordered')" id="tab-ordered" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">تم طلبه (<span id="count-ordered">0</span>)</button>
+              <button onclick="setFilter('unavailable')" id="tab-unavailable" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">غير متوفر (<span id="count-unavailable">0</span>)</button>
+            </div>
+
+            <div class="relative flex-1">
+              <input type="text" id="list-search" oninput="renderList()" placeholder="ابحث باسم الصنف أو الشركة..." class="w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 py-2 text-xs sm:text-sm font-bold focus:outline-none focus:border-emerald-500 focus:bg-white" />
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Items List Container -->
+          <div id="items-list-container" class="divide-y divide-slate-100 max-h-[380px] overflow-y-auto pr-1">
+            <!-- Rendered dynamically via JS -->
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: PASTE TEXT / EXCEL ROWS DIRECTLY                 -->
+  <!-- ========================================================= -->
+  <div id="paste-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-xl animate-stage">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-black text-slate-900">لصق الأصناف مباشرة</h3>
+        <button onclick="closePasteModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">✕</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+        انسخ الصفوف من الإكسل أو الواتساب والصقها هنا بالترتيب: <br/>
+        <span class="font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded font-bold">اسم الصنف | التركيز | الكمية | ملاحظات الشركة</span>
+      </p>
+      <textarea id="paste-textarea" rows="6" dir="auto" placeholder="Augmentin	1gm Tab	5	شركة ابن سينا&#10;Panadol Extra	Tab	10	المتحدة&#10;Concor	5mg Tab	3	" class="w-full rounded-2xl border border-slate-300 p-3 text-sm font-bold focus:outline-none focus:border-emerald-500"></textarea>
+      <div class="mt-4 flex justify-end gap-2">
+        <button onclick="closePasteModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold">إلغاء</button>
+        <button onclick="processPastedText()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold">استيراد القائمة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: RESET CONFIRMATION                               -->
+  <!-- ========================================================= -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-xl text-center animate-stage">
+      <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </div>
+      <h3 class="text-base font-black text-slate-900">إعادة ضبط حالة الطلبية؟</h3>
+      <p class="text-xs text-slate-500 mt-1 mb-5">سيتم إرجاع جميع الأصناف إلى "قيد الانتظار" والبدء من الصنف الأول.</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="closeResetConfirm()" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold">تراجع</button>
+        <button onclick="confirmResetProgress()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold">نعم، إعادة ضبط</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE MANAGEMENT & PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'pharmacy_order_queue_v2';
+
+    let appState = {
+      items: [],          // Array of { id, name, dosage, qty, notes, status: 'pending'|'ordered'|'unavailable' }
+      currentIndex: 0,    // Active index in items array
+      currentStage: 1,    // 1 = Copy Name+Dosage stage, 2 = Reveal Quantity & Confirm stage
+      compactMode: false, // Mini bar mode for mobile split-screen
+      soundEnabled: true, // Subtle WebAudio click/beep feedback
+      filter: 'all'       // List filter: 'all' | 'pending' | 'ordered' | 'unavailable'
+    };
+
+    let rawSheetRows = [];
+    let rawSheetHeaders = [];
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFromStorage();
+      setupDragAndDrop();
+      updateSoundIconUI();
+      setupFullscreenListeners();
+
+      if (appState.items.length > 0) {
+        showWorkspace();
+      } else {
+        openUploadScreen();
+      }
+    });
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error('Failed to save to localStorage:', e);
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.items)) {
+            appState = { ...appState, ...parsed };
+            if (appState.currentIndex >= appState.items.length) {
+              appState.currentIndex = Math.max(0, appState.items.length - 1);
+            }
+            if (appState.currentStage !== 1 && appState.currentStage !== 2) {
+              appState.currentStage = 1;
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Failed to load from localStorage:', e);
+      }
+    }
+
+    // =========================================================================
+    // FULLSCREEN API (HIDE BROWSER URL BAR IN SPLIT-SCREEN)
+    // =========================================================================
+    function toggleFullScreen() {
+      const doc = window.document;
+      const docEl = doc.documentElement;
+
+      const requestFullScreen = docEl.requestFullscreen || docEl.mozRequestFullScreen || docEl.webkitRequestFullScreen || docEl.msRequestFullscreen;
+      const cancelFullScreen = doc.exitFullscreen || doc.mozCancelFullScreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
+
+      if (!doc.fullscreenElement && !doc.mozFullScreenElement && !doc.webkitFullscreenElement && !doc.msFullscreenElement) {
+        if (requestFullScreen) {
+          requestFullScreen.call(docEl).catch(() => {
+            showToast('اضغط على زر القائمة في المتصفح واختر "الإضافة للشاشة الرئيسية" لتشغيل بدون شريط عنوان', 'warning');
+          });
+        } else {
+          showToast('المتصفح لا يدعم ملء الشاشة التلقائي في وضع التقسيم', 'warning');
+        }
+      } else {
+        if (cancelFullScreen) {
+          cancelFullScreen.call(doc);
+        }
+      }
+    }
+
+    function setupFullscreenListeners() {
+      const updateFsUI = () => {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+        const enterIcon = document.getElementById('icon-fs-enter');
+        const exitIcon = document.getElementById('icon-fs-exit');
+        const label = document.getElementById('fs-label');
+
+        if (isFs) {
+          enterIcon.classList.add('hidden');
+          exitIcon.classList.remove('hidden');
+          if (label) label.textContent = 'إنهاء الملء';
+        } else {
+          enterIcon.classList.remove('hidden');
+          exitIcon.classList.add('hidden');
+          if (label) label.textContent = 'ملء الشاشة';
+        }
+      };
+
+      document.addEventListener('fullscreenchange', updateFsUI);
+      document.addEventListener('webkitfullscreenchange', updateFsUI);
+    }
+
+    // =========================================================================
+    // SUBTLE WEB AUDIO FEEDBACK (TACTILE CONFIRMATION)
+    // =========================================================================
+    function toggleSoundFeedback() {
+      appState.soundEnabled = !appState.soundEnabled;
+      saveToStorage();
+      updateSoundIconUI();
+      showToast(appState.soundEnabled ? 'تم تفعيل صوت التنبيه' : 'تم كتم صوت التنبيه');
+    }
+
+    function updateSoundIconUI() {
+      const onIcon = document.getElementById('icon-sound-on');
+      const offIcon = document.getElementById('icon-sound-off');
+      if (appState.soundEnabled) {
+        onIcon.classList.remove('hidden');
+        offIcon.classList.add('hidden');
+      } else {
+        onIcon.classList.add('hidden');
+        offIcon.classList.remove('hidden');
+      }
+    }
+
+    function playFeedbackTone(type = 'copy') {
+      if (!appState.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === 'copy') {
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.09);
+        } else if (type === 'ordered') {
+          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+          osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.07);
+          gain.gain.setValueAtTime(0.09, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.16);
+        } else if (type === 'unavailable') {
+          osc.frequency.setValueAtTime(320, ctx.currentTime);
+          osc.frequency.linearRampToValueAtTime(220, ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.09, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.15);
+        }
+      } catch (e) {
+        // Ignore audio errors on restricted devices
+      }
+    }
+
+    // =========================================================================
+    // TOAST NOTIFICATIONS & CLIPBOARD COPY
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+
+      const colors = type === 'success'
+        ? 'bg-slate-900 text-white border-emerald-500'
+        : type === 'warning'
+        ? 'bg-amber-900 text-white border-amber-400'
+        : 'bg-rose-900 text-white border-rose-400';
+
+      toast.className = `${colors} border-r-4 px-3.5 py-2 rounded-xl shadow-lg text-xs font-extrabold flex items-center gap-2 animate-stage`;
+      toast.innerHTML = `
+        <span class="w-2 h-2 rounded-full ${type === 'success' ? 'bg-emerald-400' : type === 'warning' ? 'bg-amber-400' : 'bg-rose-400'} shrink-0"></span>
+        <span class="truncate">${escapeHtml(message)}</span>
+      `;
+
+      container.innerHTML = '';
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        if (toast.parentNode) {
+          toast.style.opacity = '0';
+          toast.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => toast.remove(), 200);
+        }
+      }, 1700);
+    }
+
+    function copyTextToClipboard(text) {
+      if (!text) return false;
+      const copyViaExecCommand = () => {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.top = '-9999px';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(textArea);
+        return ok;
+      };
+
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).catch(() => copyViaExecCommand());
+        return true;
+      } else {
+        return copyViaExecCommand();
+      }
+    }
+
+    // Helper: Combines Item Name + Dosage cleanly for searching in supplier apps
+    function getCombinedSearchString(item) {
+      if (!item) return '';
+      const name = (item.name || '').trim();
+      const dosage = (item.dosage || '').trim();
+      if (!dosage) return name;
+      // Avoid duplicating dosage if already included at end of name
+      if (name.toLowerCase().includes(dosage.toLowerCase())) {
+        return name;
+      }
+      return `${name} ${dosage}`;
+    }
+
+    // =========================================================================
+    // FILE UPLOAD & SHEETJS PARSING
+    // =========================================================================
+    function setupDragAndDrop() {
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('file-input');
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleExcelFile(e.target.files[0]);
+          fileInput.value = '';
+        }
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-emerald-600', 'bg-emerald-100/50');
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('border-emerald-600', 'bg-emerald-100/50');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-emerald-600', 'bg-emerald-100/50');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleExcelFile(e.dataTransfer.files[0]);
+        }
+      });
+    }
+
+    function handleExcelFile(file) {
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+
+          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+          const nonEmptyRows = rows.filter(r => r.some(cell => String(cell).trim() !== ''));
+
+          if (nonEmptyRows.length === 0) {
+            showToast('الملف فارغ ولا يحتوي على بيانات!', 'error');
+            return;
+          }
+
+          const firstRow = nonEmptyRows[0].map(c => String(c).trim());
+          const hasHeaderKeywords = firstRow.some(cell =>
+            /صنف|دواء|اسم|تركيز|كمية|عدد|ملاحظ|شركة|item|drug|name|dose|conc|qty|quant|note|supp/i.test(cell)
+          );
+
+          if (hasHeaderKeywords && nonEmptyRows.length > 1) {
+            rawSheetHeaders = firstRow.map((h, i) => h || `عمود ${i + 1}`);
+            rawSheetRows = nonEmptyRows.slice(1);
+          } else {
+            const maxCols = Math.max(...nonEmptyRows.map(r => r.length));
+            rawSheetHeaders = Array.from({ length: maxCols }, (_, i) => `عمود ${i + 1}`);
+            rawSheetRows = nonEmptyRows;
+          }
+
+          populateColumnMapper(file.name);
+        } catch (err) {
+          console.error(err);
+          showToast('خطأ في قراءة الملف. تأكد أنه ملف Excel أو CSV صالح.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function populateColumnMapper(fileName) {
+      document.getElementById('uploaded-filename').textContent = fileName;
+      document.getElementById('detected-rows-count').textContent = rawSheetRows.length;
+
+      const selects = ['map-name', 'map-dosage', 'map-qty', 'map-notes'];
+      selects.forEach((id, sIdx) => {
+        const selectEl = document.getElementById(id);
+        selectEl.innerHTML = '';
+
+        if (sIdx > 0) {
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '-1';
+          noneOpt.textContent = '-- بدون تحديد --';
+          selectEl.appendChild(noneOpt);
+        }
+
+        rawSheetHeaders.forEach((header, idx) => {
+          const opt = document.createElement('option');
+          opt.value = idx;
+          const sampleVal = rawSheetRows[0] && rawSheetRows[0][idx] ? ` (مثال: ${String(rawSheetRows[0][idx]).slice(0, 18)})` : '';
+          opt.textContent = `${header}${sampleVal}`;
+          selectEl.appendChild(opt);
+        });
+      });
+
+      let nameIdx = rawSheetHeaders.findIndex(h => /صنف|دواء|اسم|item|drug|name|product/i.test(h));
+      let dosageIdx = rawSheetHeaders.findIndex(h => /تركيز|شكل|عبوة|dose|conc|strength|form/i.test(h));
+      let qtyIdx = rawSheetHeaders.findIndex(h => /كمية|عدد|مطلوب|qty|quant|count|order/i.test(h));
+      let notesIdx = rawSheetHeaders.findIndex(h => /ملاحظ|شركة|مخزن|note|company|supplier|remark/i.test(h));
+
+      if (nameIdx === -1) nameIdx = 0;
+      if (dosageIdx === -1 && rawSheetHeaders.length >= 2 && nameIdx !== 1) dosageIdx = 1;
+      if (qtyIdx === -1 && rawSheetHeaders.length >= 3 && nameIdx !== 2 && dosageIdx !== 2) qtyIdx = 2;
+      if (notesIdx === -1 && rawSheetHeaders.length >= 4 && ![nameIdx, dosageIdx, qtyIdx].includes(3)) notesIdx = 3;
+
+      document.getElementById('map-name').value = nameIdx;
+      document.getElementById('map-dosage').value = dosageIdx !== -1 ? dosageIdx : -1;
+      document.getElementById('map-qty').value = qtyIdx !== -1 ? qtyIdx : -1;
+      document.getElementById('map-notes').value = notesIdx !== -1 ? notesIdx : -1;
+
+      document.getElementById('column-mapper-card').classList.remove('hidden');
+      document.getElementById('column-mapper-card').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function cancelMapping() {
+      document.getElementById('column-mapper-card').classList.add('hidden');
+      rawSheetRows = [];
+      rawSheetHeaders = [];
+    }
+
+    function confirmMappingAndStart() {
+      const nameIdx = parseInt(document.getElementById('map-name').value, 10);
+      const dosageIdx = parseInt(document.getElementById('map-dosage').value, 10);
+      const qtyIdx = parseInt(document.getElementById('map-qty').value, 10);
+      const notesIdx = parseInt(document.getElementById('map-notes').value, 10);
+
+      const newItems = [];
+      rawSheetRows.forEach((row, index) => {
+        const rawName = row[nameIdx] !== undefined ? String(row[nameIdx]).trim() : '';
+        if (!rawName) return;
+
+        newItems.push({
+          id: `item_${Date.now()}_${index}`,
+          name: rawName,
+          dosage: dosageIdx >= 0 && row[dosageIdx] !== undefined ? String(row[dosageIdx]).trim() : '',
+          qty: qtyIdx >= 0 && row[qtyIdx] !== undefined ? String(row[qtyIdx]).trim() : '1',
+          notes: notesIdx >= 0 && row[notesIdx] !== undefined ? String(row[notesIdx]).trim() : '',
+          status: 'pending'
+        });
+      });
+
+      if (newItems.length === 0) {
+        showToast('لم يتم العثور على أصناف صالحة.', 'error');
+        return;
+      }
+
+      appState.items = newItems;
+      appState.currentIndex = 0;
+      appState.currentStage = 1;
+      appState.filter = 'all';
+      saveToStorage();
+
+      document.getElementById('column-mapper-card').classList.add('hidden');
+      showWorkspace();
+      showToast(`تم تحميل ${newItems.length} صنف بنجاح!`);
+    }
+
+    // =========================================================================
+    // SAMPLE DATA, TEMPLATE & PASTE MODAL
+    // =========================================================================
+    function loadSampleData() {
+      appState.items = [
+        { id: 's1', name: 'Augmentin', dosage: '1gm', qty: '5', notes: 'شركة ابن سينا - خصم إضافي', status: 'pending' },
+        { id: 's2', name: 'Panadol Extra', dosage: '24 Tab', qty: '10', notes: 'المتحدة للصيادلة', status: 'pending' },
+        { id: 's3', name: 'Concor', dosage: '5mg', qty: '4', notes: 'فارما أوفرسيز - ضروري', status: 'pending' },
+        { id: 's4', name: 'Cataflam', dosage: '50mg', qty: '6', notes: 'المتحدة', status: 'pending' },
+        { id: 's5', name: 'Nexium', dosage: '40mg', qty: '3', notes: 'ابن سينا', status: 'pending' },
+        { id: 's6', name: 'Antinal', dosage: '200mg', qty: '8', notes: '', status: 'pending' },
+        { id: 's7', name: 'Hibiotic', dosage: '1gm', qty: '5', notes: 'بديل أوجمنتين لو ناقص', status: 'pending' }
+      ];
+      appState.currentIndex = 0;
+      appState.currentStage = 1;
+      appState.filter = 'all';
+      saveToStorage();
+      showWorkspace();
+      showToast('تم تحميل قائمة أدوية تجريبية!');
+    }
+
+    function downloadTemplateExcel() {
+      const sampleRows = [
+        ['اسم الصنف', 'التركيز', 'الكمية', 'ملاحظات الشركة'],
+        ['Augmentin', '1gm', 5, 'ابن سينا'],
+        ['Panadol Extra', '24 Tab', 10, 'المتحدة'],
+        ['Concor', '5mg', 3, 'فارما أوفرسيز'],
+        ['Cataflam', '50mg', 6, '']
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(sampleRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'الطلبية');
+      XLSX.writeFile(wb, 'نموذج_طلبية_ادوية.xlsx');
+      showToast('تم تحميل نموذج الإكسل');
+    }
+
+    function openPasteModal() {
+      document.getElementById('paste-modal').classList.remove('hidden');
+      document.getElementById('paste-textarea').focus();
+    }
+
+    function closePasteModal() {
+      document.getElementById('paste-modal').classList.add('hidden');
+    }
+
+    function processPastedText() {
+      const text = document.getElementById('paste-textarea').value.trim();
+      if (!text) {
+        showToast('يرجى لصق الأصناف أولاً', 'warning');
+        return;
+      }
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsedItems = lines.map((line, idx) => {
+        const parts = line.split(/\t|\||,|،/).map(p => p.trim());
+        return {
+          id: `paste_${Date.now()}_${idx}`,
+          name: parts[0] || '',
+          dosage: parts[1] || '',
+          qty: parts[2] || '1',
+          notes: parts[3] || '',
+          status: 'pending'
+        };
+      }).filter(item => item.name);
+
+      if (parsedItems.length === 0) {
+        showToast('لم يتم التعرف على أصناف صالحة', 'error');
+        return;
+      }
+
+      appState.items = parsedItems;
+      appState.currentIndex = 0;
+      appState.currentStage = 1;
+      appState.filter = 'all';
+      saveToStorage();
+
+      closePasteModal();
+      document.getElementById('paste-textarea').value = '';
+      showWorkspace();
+      showToast(`تم استيراد ${parsedItems.length} صنف!`);
+    }
+
+    // =========================================================================
+    // VIEW NAVIGATION & COMPACT SPLIT-SCREEN MODE
+    // =========================================================================
+    function openUploadScreen() {
+      appState.compactMode = false;
+      document.getElementById('main-header').classList.remove('hidden');
+      document.getElementById('upload-section').classList.remove('hidden');
+      document.getElementById('workspace-section').classList.add('hidden');
+      document.getElementById('header-actions').classList.add('hidden');
+
+      if (appState.items.length > 0) {
+        document.getElementById('resume-banner').classList.remove('hidden');
+        document.getElementById('resume-count').textContent = appState.items.length;
+      } else {
+        document.getElementById('resume-banner').classList.add('hidden');
+      }
+    }
+
+    function showWorkspace() {
+      document.getElementById('upload-section').classList.add('hidden');
+      document.getElementById('workspace-section').classList.remove('hidden');
+      document.getElementById('workspace-section').classList.add('flex');
+      document.getElementById('header-actions').classList.remove('hidden');
+      document.getElementById('header-actions').classList.add('flex');
+
+      applyCompactModeUI();
+      renderAll();
+    }
+
+    function toggleCompactMode() {
+      appState.compactMode = !appState.compactMode;
+      saveToStorage();
+      applyCompactModeUI();
+    }
+
+    function applyCompactModeUI() {
+      const header = document.getElementById('main-header');
+      const compactBar = document.getElementById('compact-bar');
+      const standardView = document.getElementById('standard-workspace');
+      const mainContainer = document.getElementById('main-container');
+
+      if (appState.compactMode) {
+        header.classList.add('hidden');
+        compactBar.classList.remove('hidden');
+        standardView.classList.add('hidden');
+        mainContainer.classList.remove('py-3', 'sm:py-5');
+        mainContainer.classList.add('py-1.5');
+      } else {
+        header.classList.remove('hidden');
+        compactBar.classList.add('hidden');
+        standardView.classList.remove('hidden');
+        mainContainer.classList.add('py-3', 'sm:py-5');
+        mainContainer.classList.remove('py-1.5');
+      }
+    }
+
+    // =========================================================================
+    // TWO-STAGE WORKFLOW ACTIONS
+    // =========================================================================
+    function getCurrentItem() {
+      return appState.items[appState.currentIndex] || null;
+    }
+
+    // STAGE 1 -> STAGE 2: Copy (Name + Dosage) and reveal Quantity + Ordered/Unavailable buttons
+    function handleCopyNameAndDosage() {
+      const item = getCurrentItem();
+      if (!item) return;
+
+      const textToCopy = getCombinedSearchString(item);
+      copyTextToClipboard(textToCopy);
+      playFeedbackTone('copy');
+
+      // Transition to Stage 2 so pharmacist sees the quantity clearly!
+      appState.currentStage = 2;
+      saveToStorage();
+      renderAll();
+
+      showToast(`تم نسخ: ${textToCopy}`);
+    }
+
+    // Re-copy without changing stage
+    function reCopyOnly() {
+      const item = getCurrentItem();
+      if (!item) return;
+      const textToCopy = getCombinedSearchString(item);
+      copyTextToClipboard(textToCopy);
+      playFeedbackTone('copy');
+      showToast(`أُعيد نسخ: ${textToCopy}`);
+    }
+
+    // Adjust quantity on the fly in Stage 2 if needed
+    function adjustCurrentQty(delta) {
+      const item = getCurrentItem();
+      if (!item) return;
+      const currentNum = parseInt(item.qty, 10);
+      if (!isNaN(currentNum)) {
+        item.qty = String(Math.max(1, currentNum + delta));
+      } else {
+        item.qty = delta > 0 ? '2' : '1';
+      }
+      saveToStorage();
+      renderAll();
+    }
+
+    // STAGE 2 -> NEXT ITEM: Confirm Ordered or Unavailable and advance to next item (resetting to Stage 1)
+    function confirmItemStatus(newStatus) {
+      const item = getCurrentItem();
+      if (!item) return;
+
+      item.status = newStatus;
+      playFeedbackTone(newStatus);
+
+      const label = newStatus === 'ordered' ? `✓ تم طلب (${item.name})` : `✕ مسجل غير متوفر (${item.name})`;
+      showToast(label, newStatus === 'ordered' ? 'success' : 'error');
+
+      // Reset stage to 1 for the next item and advance
+      appState.currentStage = 1;
+      advanceToNextPendingOrNext();
+      saveToStorage();
+      renderAll();
+    }
+
+    function nextItem() {
+      if (appState.currentIndex < appState.items.length - 1) {
+        appState.currentIndex++;
+        appState.currentStage = 1;
+        saveToStorage();
+        renderAll();
+      } else {
+        showToast('وصلت إلى نهاية القائمة!', 'warning');
+      }
+    }
+
+    function prevItem() {
+      if (appState.currentIndex > 0) {
+        appState.currentIndex--;
+        appState.currentStage = 1;
+        saveToStorage();
+        renderAll();
+      }
+    }
+
+    function advanceToNextPendingOrNext() {
+      // Look forward for a pending item
+      for (let i = appState.currentIndex + 1; i < appState.items.length; i++) {
+        if (appState.items[i].status === 'pending') {
+          appState.currentIndex = i;
+          return;
+        }
+      }
+      // Otherwise move +1 if available
+      if (appState.currentIndex < appState.items.length - 1) {
+        appState.currentIndex++;
+      } else {
+        // Check earlier pending items
+        const firstPending = appState.items.findIndex(it => it.status === 'pending');
+        if (firstPending !== -1 && firstPending !== appState.currentIndex) {
+          appState.currentIndex = firstPending;
+          showToast('العودة لأول صنف متبقي في القائمة', 'warning');
+        } else {
+          showToast('ممتاز! تم الانتهاء من مراجعة جميع الأصناف 🎉');
+        }
+      }
+    }
+
+    function jumpToItem(index) {
+      if (index >= 0 && index < appState.items.length) {
+        appState.currentIndex = index;
+        appState.currentStage = 1;
+        saveToStorage();
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    // =========================================================================
+    // RENDERING UI (STAGE 1, STAGE 2, COMPACT BAR & LIST)
+    // =========================================================================
+    function renderAll() {
+      renderProgress();
+      renderMainCard();
+      renderCompactBar();
+      renderList();
+    }
+
+    function renderProgress() {
+      const total = appState.items.length;
+      const orderedCount = appState.items.filter(i => i.status === 'ordered').length;
+      const unavailableCount = appState.items.filter(i => i.status === 'unavailable').length;
+      const pendingCount = total - orderedCount - unavailableCount;
+      const doneCount = orderedCount + unavailableCount;
+
+      const orderedPct = total > 0 ? (orderedCount / total) * 100 : 0;
+      const unavailPct = total > 0 ? (unavailableCount / total) * 100 : 0;
+
+      document.getElementById('progress-text').textContent = `${doneCount} من ${total}`;
+      document.getElementById('stat-ordered').textContent = orderedCount;
+      document.getElementById('stat-unavailable').textContent = unavailableCount;
+      document.getElementById('stat-pending').textContent = pendingCount;
+
+      document.getElementById('progress-bar-ordered').style.width = `${orderedPct}%`;
+      document.getElementById('progress-bar-unavailable').style.width = `${unavailPct}%`;
+
+      document.getElementById('count-all').textContent = total;
+      document.getElementById('count-pending').textContent = pendingCount;
+      document.getElementById('count-ordered').textContent = orderedCount;
+      document.getElementById('count-unavailable').textContent = unavailableCount;
+    }
+
+    function renderMainCard() {
+      const item = getCurrentItem();
+      if (!item) return;
+
+      const total = appState.items.length;
+      const combinedText = getCombinedSearchString(item);
+
+      document.getElementById('card-counter').textContent = `الصنف ${appState.currentIndex + 1} من ${total}`;
+
+      // Status Pill
+      const statusPill = document.getElementById('card-status-pill');
+      if (item.status === 'ordered') {
+        statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+        statusPill.textContent = '✓ تم الطلب';
+      } else if (item.status === 'unavailable') {
+        statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800';
+        statusPill.textContent = '✕ غير متوفر';
+      } else {
+        statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-extrabold bg-slate-100 text-slate-700';
+        statusPill.textContent = 'قيد الانتظار';
+      }
+
+      // Supplier Notes Banner (Always visible if notes exist)
+      const notesBanner = document.getElementById('card-notes-banner');
+      if (item.notes) {
+        notesBanner.classList.remove('hidden');
+        document.getElementById('card-notes-text').textContent = item.notes;
+      } else {
+        notesBanner.classList.add('hidden');
+      }
+
+      // Toggle Stage 1 vs Stage 2 Views
+      const stage1El = document.getElementById('card-stage-1');
+      const stage2El = document.getElementById('card-stage-2');
+
+      if (appState.currentStage === 1) {
+        stage1El.classList.remove('hidden');
+        stage2El.classList.add('hidden');
+
+        document.getElementById('card-item-name').textContent = item.name;
+        const dosageWrap = document.getElementById('card-dosage-badge-wrap');
+        if (item.dosage) {
+          dosageWrap.classList.remove('hidden');
+          document.getElementById('card-dosage-badge').textContent = item.dosage;
+        } else {
+          dosageWrap.classList.add('hidden');
+        }
+        document.getElementById('copy-preview-string').textContent = combinedText;
+      } else {
+        stage1El.classList.add('hidden');
+        stage2El.classList.remove('hidden');
+
+        document.getElementById('stage2-copied-title').textContent = combinedText;
+        document.getElementById('stage2-qty-display').textContent = item.qty || '1';
+      }
+    }
+
+    function renderCompactBar() {
+      const item = getCurrentItem();
+      if (!item) return;
+
+      const combinedText = getCombinedSearchString(item);
+      document.getElementById('compact-counter').textContent = `${appState.currentIndex + 1} / ${appState.items.length}`;
+
+      // Supplier Notes in Compact Mode (ALWAYS visible if item has notes)
+      const compactNotesBox = document.getElementById('compact-notes-box');
+      if (item.notes) {
+        compactNotesBox.classList.remove('hidden');
+        document.getElementById('compact-notes-text').textContent = item.notes;
+      } else {
+        compactNotesBox.classList.add('hidden');
+      }
+
+      const stageBadge = document.getElementById('compact-stage-badge');
+      const s1 = document.getElementById('compact-stage-1');
+      const s2 = document.getElementById('compact-stage-2');
+
+      if (appState.currentStage === 1) {
+        stageBadge.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 truncate';
+        stageBadge.textContent = '1) انسخ الاسم والتركيز';
+        s1.classList.remove('hidden');
+        s2.classList.add('hidden');
+
+        document.getElementById('compact-full-search-text').textContent = combinedText;
+      } else {
+        stageBadge.className = 'text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 truncate';
+        stageBadge.textContent = '2) أدخل الكمية وأكّد';
+        s1.classList.add('hidden');
+        s2.classList.remove('hidden');
+
+        document.getElementById('compact-s2-name').textContent = combinedText;
+        document.getElementById('compact-s2-qty').textContent = item.qty || '1';
+      }
+    }
+
+    function setFilter(filterName) {
+      appState.filter = filterName;
+      ['all', 'pending', 'ordered', 'unavailable'].forEach(f => {
+        const tab = document.getElementById(`tab-${f}`);
+        if (f === filterName) {
+          tab.className = 'px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-2xs transition';
+        } else {
+          tab.className = 'px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+        }
+      });
+      renderList();
+    }
+
+    function renderList() {
+      const container = document.getElementById('items-list-container');
+      const query = document.getElementById('list-search').value.trim().toLowerCase();
+
+      const filtered = appState.items
+        .map((item, originalIndex) => ({ ...item, originalIndex }))
+        .filter(item => {
+          if (appState.filter !== 'all' && item.status !== appState.filter) return false;
+          if (query) {
+            const hay = `${item.name} ${item.dosage} ${item.notes}`.toLowerCase();
+            return hay.includes(query);
+          }
+          return true;
+        });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-8 text-center text-xs sm:text-sm text-slate-400 font-bold">لا توجد أصناف مطابقة للفلتر الحالي</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isCurrent = item.originalIndex === appState.currentIndex;
+        const rowBg = isCurrent
+          ? 'bg-emerald-50/90 border-r-4 border-emerald-600'
+          : item.status === 'ordered'
+          ? 'bg-slate-50/60 opacity-80'
+          : item.status === 'unavailable'
+          ? 'bg-rose-50/40'
+          : 'hover:bg-slate-50';
+
+        const statusBadge = item.status === 'ordered'
+          ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">✓ تم الطلب</span>'
+          : item.status === 'unavailable'
+          ? '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[11px] font-extrabold">✕ غير متوفر</span>'
+          : '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold">متبقي</span>';
+
+        return `
+          <div onclick="jumpToItem(${item.originalIndex})" class="py-3 px-2.5 flex items-center justify-between gap-2 cursor-pointer transition rounded-xl my-0.5 ${rowBg}">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-black text-slate-400">#${item.originalIndex + 1}</span>
+                <span dir="auto" class="text-sm font-black text-slate-900 ${item.status === 'ordered' ? 'line-through text-slate-500' : ''}">${escapeHtml(item.name)}</span>
+                ${item.dosage ? `<span dir="auto" class="text-xs font-extrabold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded">${escapeHtml(item.dosage)}</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                ${item.qty ? `<span class="text-[11px] font-black text-rose-700 bg-rose-50 px-2 py-0.5 rounded">كمية: ${escapeHtml(item.qty)}</span>` : ''}
+                ${item.notes ? `<span dir="auto" class="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded truncate max-w-[200px]">📌 ${escapeHtml(item.notes)}</span>` : ''}
+                ${statusBadge}
+              </div>
+            </div>
+
+            <span class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white text-slate-700 border border-slate-200 text-[11px] font-extrabold">
+              فتح ←
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // EXPORT & RESET
+    // =========================================================================
+    function exportReportExcel() {
+      if (appState.items.length === 0) return;
+
+      const statusMap = {
+        ordered: 'تم الطلب',
+        unavailable: 'غير متوفر / ناقص',
+        pending: 'لم يُطلب بعد'
+      };
+
+      const rows = [
+        ['م', 'اسم الصنف', 'التركيز', 'النص المدمج', 'الكمية', 'حالة الطلب', 'ملاحظات الشركة'],
+        ...appState.items.map((item, idx) => [
+          idx + 1,
+          item.name,
+          item.dosage,
+          getCombinedSearchString(item),
+          item.qty,
+          statusMap[item.status] || item.status,
+          item.notes
+        ])
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'تقرير_الطلبية');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `تقرير_طلبية_الصيدلية_${dateStr}.xlsx`);
+      showToast('تم تصدير تقرير الإكسل بنجاح!');
+    }
+
+    function openResetConfirm() {
+      document.getElementById('reset-modal').classList.remove('hidden');
+    }
+
+    function closeResetConfirm() {
+      document.getElementById('reset-modal').classList.add('hidden');
+    }
+
+    function confirmResetProgress() {
+      appState.items.forEach(item => item.status = 'pending');
+      appState.currentIndex = 0;
+      appState.currentStage = 1;
+      saveToStorage();
+      closeResetConfirm();
+      renderAll();
+      showToast('تمت إعادة ضبط جميع الأصناف');
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
